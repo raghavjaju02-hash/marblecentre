@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Marble Centre</title>
+    <link rel="manifest" href="manifest.json">
+    <style>
+        :root { --primary: #2c3e50; --accent: #d4af37; --light: #f4f4f9; }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: var(--light); }
+        .navbar { background: var(--primary); color: white; padding: 1rem; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; }
+        .nav-links button { background: none; border: none; color: white; margin-left: 10px; cursor: pointer; font-weight: bold; }
+        .container { padding: 15px; max-width: 800px; margin: auto; }
+        .card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .page { display: none; }
+        .active { display: block; }
+        input { width: 100%; padding: 10px; margin: 5px 0 15px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
+        .btn { background: var(--accent); color: white; border: none; padding: 12px; border-radius: 5px; cursor: pointer; width: 100%; font-weight: bold; margin-bottom: 10px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background: #eee; }
+        .status-low { color: red; font-weight: bold; }
+        @media print { .navbar, .btn, .no-print { display: none; } }
+    </style>
+</head>
+<body>
+    <div class="navbar">
+        <strong>MARBLE CENTRE</strong>
+        <div class="nav-links">
+            <button onclick="showPage('home')">Home</button>
+            <button onclick="showPage('stock')">Stock</button>
+            <button onclick="showPage('bill')">Bill</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <div id="home" class="page active">
+            <div class="card" style="text-align:center;">
+                <h2>Marble Centre Dashboard</h2>
+                <p>Welcome! Use the menu to manage stock or generate bills.</p>
+                <div style="font-size: 50px;">🏗️</div>
+            </div>
+        </div>
+
+        <div id="stock" class="page">
+            <div class="card">
+                <h3>Add Stock</h3>
+                <input type="text" id="mName" placeholder="Marble Name">
+                <input type="number" id="mQty" placeholder="Quantity (Sq. Ft)">
+                <button class="btn" onclick="addStock()">Add to Inventory</button>
+            </div>
+            <div class="card">
+                <h3>Inventory List</h3>
+                <table id="stockTable">
+                    <thead><tr><th>Item</th><th>Qty</th><th>Status</th></tr></thead>
+                    <tbody id="stockBody"></tbody>
+                </table>
+                <br>
+                <button class="btn" style="background:#555" onclick="exportData('marbleStock','Inventory')">Download Excel</button>
+            </div>
+        </div>
+
+        <div id="bill" class="page">
+            <div class="card">
+                <h3>Generate Bill</h3>
+                <input type="text" id="cName" placeholder="Customer Name">
+                <input type="number" id="bSqft" placeholder="Sq. Ft" oninput="calc()">
+                <input type="number" id="bRate" placeholder="Rate" oninput="calc()">
+                <h3 id="bTotal">Total: ₹0</h3>
+                <button class="btn" onclick="saveBill()">Save & Print</button>
+            </div>
+            <div class="card">
+                <h3>Bill History</h3>
+                <table id="billTable">
+                    <thead><tr><th>Date</th><th>Customer</th><th>Total</th></tr></thead>
+                    <tbody id="billBody"></tbody>
+                </table>
+                <br>
+                <button class="btn" style="background:#555" onclick="exportData('marbleBills','Sales')">Download Excel</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function showPage(id) {
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+        }
+
+        function addStock() {
+            const name = document.getElementById('mName').value;
+            const qty = document.getElementById('mQty').value;
+            if(!name || !qty) return;
+            let stock = JSON.parse(localStorage.getItem('marbleStock')) || [];
+            stock.push({name, qty: parseFloat(qty)});
+            localStorage.setItem('marbleStock', JSON.stringify(stock));
+            document.getElementById('mName').value = '';
+            document.getElementById('mQty').value = '';
+            load();
+        }
+
+        function calc() {
+            const s = document.getElementById('bSqft').value || 0;
+            const r = document.getElementById('bRate').value || 0;
+            document.getElementById('bTotal').innerText = "Total: ₹" + (s * r);
+        }
+
+        function saveBill() {
+            const bill = {
+                date: new Date().toLocaleDateString(),
+                customer: document.getElementById('cName').value || "Cash",
+                total: document.getElementById('bSqft').value * document.getElementById('bRate').value
+            };
+            let bills = JSON.parse(localStorage.getItem('marbleBills')) || [];
+            bills.push(bill);
+            localStorage.setItem('marbleBills', JSON.stringify(bills));
+            load();
+            window.print();
+        }
+
+        function load() {
+            const stock = JSON.parse(localStorage.getItem('marbleStock')) || [];
+            document.getElementById('stockBody').innerHTML = stock.map(s => `<tr><td>${s.name}</td><td>${s.qty}</td><td class="${s.qty < 50 ? 'status-low':'' }">${s.qty < 50 ? 'Low':'OK'}</td></tr>`).join('');
+            const bills = JSON.parse(localStorage.getItem('marbleBills')) || [];
+            document.getElementById('billBody').innerHTML = bills.map(b => `<tr><td>${b.date}</td><td>${b.customer}</td><td>₹${b.total}</td></tr>`).join('');
+        }
+
+        function exportData(key, name) {
+            const data = JSON.parse(localStorage.getItem(key)) || [];
+            if(data.length === 0) return alert("No data");
+            let csv = Object.keys(data[0]).join(",") + "\n" + data.map(row => Object.values(row).join(",")).join("\n");
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = name + '.csv'; a.click();
+        }
+
+        if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js'); }
+        window.onload = load;
+    </script>
+</body>
+</html>  
+const cacheName = 'marble-v1';
+const assets = ['./', './index.html', './manifest.json'];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets)));
+});
+
+self.addEventListener('fetch', e => {
+  e.respondWith(caches.match(e.request).then(res => res || fetch(e.request)));
+});
+{
+  "short_name": "MarbleApp",
+  "name": "Marble Centre Management",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "theme_color": "#2c3e50",
+  "background_color": "#ffffff",
+  "icons": [
+    {
+      "src": "unnamed.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}
